@@ -204,6 +204,7 @@ const data = {
       "comparisonUnit": "KG",
       "packSize": null,
       "quantityUnit": "KG",
+      "quantityMultiplier": 0.1,
       "category": "Hedelmät",
       "categorySlug": "hedelmat-ja-vihannekset/hedelmat"
     },

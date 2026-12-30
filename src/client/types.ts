@@ -101,6 +101,8 @@ export interface Product {
   packSize: string | null;
   /** Native quantity unit used when adding to cart, when known. */
   quantityUnit: string | null;
+  /** Change per +/- press in quantityUnit, e.g. 0.7 for 700 g. */
+  quantityMultiplier: number;
   availability: "available" | "unavailable" | "unknown";
   /** Most specific category name, e.g. "Maidot". */
   category: string | null;

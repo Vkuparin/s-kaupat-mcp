@@ -52,6 +52,7 @@ test("product search posts its own query and maps the captured sample", async ()
     comparisonUnit: "LTR",
     packSize: null,
     quantityUnit: "KPL",
+    quantityMultiplier: 1,
     availability: "unknown",
     category: "Maidot",
     categorySlug: "maito-munat-ja-rasvat/maidot-ja-piimat/maidot",
@@ -61,6 +62,21 @@ test("product search posts its own query and maps the captured sample", async ()
     shelfLocation: { aisle: "63", shelf: "1" },
     imageUrl: "https://cdn.s-cloud.fi/v1/w_300,h_300/assets/dam-id/DyJl47EUq3HBX2A-iCv3Px.jpg",
   });
+});
+
+test("search requests native increments independently of pricing and comparison units", async () => {
+  const data: any = docSample("product-search.json");
+  const rows = data.data.store.products.productListItems;
+  Object.assign(rows[0].product, { priceUnit: "KG", basicQuantityUnit: "KG", quantityMultiplier: 0.7 });
+  Object.assign(rows[1].product, { priceUnit: "KG", basicQuantityUnit: "KPL", quantityMultiplier: 1 });
+  const bodies: any[] = [];
+  const client = new HttpSKaupatClient({ fetchImpl: fakeFetch(data, 200, [], bodies) });
+  const { products } = await client.searchProducts({ storeId: "517609418", query: "liha", limit: 3 });
+  assert.match(bodies[0].query, /basicQuantityUnit quantityMultiplier/);
+  assert.equal(products[0]!.quantityMultiplier, 0.7);
+  assert.equal(products[0]!.quantityUnit, "KG");
+  assert.equal(products[1]!.quantityUnit, "KPL");
+  assert.equal(products[1]!.priceBasis, "per_weight");
 });
 
 test("product search sends paging", async () => {

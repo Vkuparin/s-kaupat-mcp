@@ -5,6 +5,8 @@ import type {
   CheckoutApi,
   CreatedOrder,
   CustomerProfile,
+  EditableOrder,
+  EditableOrderRow,
   MandatoryProduct,
   NewOrder,
   OrderHistoryEntry,
@@ -57,8 +59,8 @@ const PROFILE_QUERY_MIN = "query CheckoutProfileName { userProfile { firstName l
 const CARDS_QUERY = `query GetUserPaymentCards($storeId: ID) { userPaymentCards(storeId: $storeId) {
   cards { id maskedCardNumber name expiryDate type userGeneratedName expiryStatus } defaultPaymentCardId } }`;
 const SUMMARY_QUERY = `query OrderSummary($input: OrderSummaryInput!) { orderSummary(input: $input) { ${SUMMARY_FIELDS} } }`;
-const VALIDATE_QUERY = `query OrderCartValidation($items: [PartialCartItemInput!]!, $storeId: ID!, $deliveryDate: String, $slotId: ID, $areaId: ID) {
-  validateCart(partialCartItems: $items, storeId: $storeId, deliveryDate: $deliveryDate, slotId: $slotId, areaId: $areaId) {
+const VALIDATE_QUERY = `query OrderCartValidation($items: [PartialCartItemInput!]!, $storeId: ID!, $deliveryDate: String, $slotId: ID, $areaId: ID, $orderId: ID) {
+  validateCart(partialCartItems: $items, storeId: $storeId, deliveryDate: $deliveryDate, slotId: $slotId, areaId: $areaId, orderId: $orderId) {
     isOrderingPossible
     cartValidationItems { ean labels { labelText } validationError { __typename
       ... on ProductAvailabilityError { labelText isOrderingPossible } } } } }`;
@@ -81,6 +83,16 @@ const HISTORY_QUERY = `query GetOrderHistory($domain: Domain, $dataSources: [Use
 const ORDER_ITEMS_QUERY = `query GetOrderCopyDataById($id: ID!) { order(id: $id) { id orderNumber
   cartItems { ean itemCount name price priceUnit additionalInfo replace product { id productType pricing { salesUnit } } } } }`;
 const LOCKER_QUERY = "query GetOrderWithLockerById($id: ID!) { order(id: $id) { orderNumber locker { pin } } }";
+/** The fields the site reads when the user presses "Muokkaa" (its GetOrderById), as far as updateOrder needs them. */
+const EDITABLE_ORDER_QUERY = `query GetOrderForEdit($id: ID!) { order(id: $id) { ${ORDER_FIELDS} isCancelable isModifiable trackingUrl
+  accessToken modifiedAt cartId additionalInfo discountCode deliveryMethod deliverySlotId
+  deliverySlot { areaId isClosed isModifiable modificationTimestamp }
+  customer { firstName lastName phone email companyName companyIdentityCode addressLine1 addressLine2 postalCode city
+    geocodedAddress { position { lat lng } } invoiceNumber
+    invoiceDetails { orderReference customerReference tenderReference accountReference invoiceLevelFreeTextReference rowLevelFreeTextReference } }
+  cartItems { ean itemCount name price replace additionalInfo productType basicQuantityUnit }
+  summary { ${SUMMARY_FIELDS} } } }`;
+const UPDATE_ORDER_MUTATION = `mutation UpdateOrder($id: String!, $order: OrderInput) { updateOrder(id: $id, order: $order) { ${ORDER_FIELDS} } }`;
 const CANCEL_MUTATION = "mutation CancelOrder($id: ID!) { cancelOrder(id: $id) { id orderStatus } }";
 
 const API_PAYMENT: Record<PaymentMethod, string> = { card: "CARD_PAYMENT", invoice: "INVOICE", on_delivery: "ON_DELIVERY" };
@@ -170,7 +182,7 @@ export class HttpCheckoutApi implements CheckoutApi {
 
   async getOrderSummary(
     accessToken: string | null,
-    input: { slotId: string; reservationId: string | null; items: { productId: string; price: number; quantity: number }[]; packagingId: string | null },
+    input: { slotId: string; reservationId: string | null; items: { productId: string; price: number; quantity: number }[]; packagingId: string | null; orderId?: string },
   ): Promise<OrderSummary> {
     const data = await this.data(
       "OrderSummary",
@@ -181,6 +193,7 @@ export class HttpCheckoutApi implements CheckoutApi {
           reservationId: input.reservationId,
           cartItems: input.items.map((i) => ({ ean: i.productId, price: i.price, itemCount: i.quantity })),
           packagingMaterialEan: input.packagingId,
+          ...(input.orderId ? { orderId: input.orderId } : {}),
         },
       },
       { accessToken },
@@ -188,12 +201,20 @@ export class HttpCheckoutApi implements CheckoutApi {
     return mapSummary(data.orderSummary);
   }
 
-  async validateOrder(storeId: string, slotId: string, date: string, items: OrderItemInput[], areaId: string | null): Promise<OrderValidation> {
+  async validateOrder(
+    storeId: string,
+    slotId: string,
+    date: string | null,
+    items: OrderItemInput[],
+    areaId: string | null,
+    orderId?: string,
+  ): Promise<OrderValidation> {
     const data = await this.data("OrderCartValidation", VALIDATE_QUERY, {
       storeId,
       slotId,
       deliveryDate: date,
       areaId,
+      ...(orderId ? { orderId } : {}),
       items: items.map((i) => ({ ean: i.productId, itemCount: String(i.quantity) })),
     });
     const result = obj(data.validateCart);
@@ -232,13 +253,7 @@ export class HttpCheckoutApi implements CheckoutApi {
     try {
       body = await this.api.graphql("CreateOrder", CREATE_ORDER_MUTATION, { order: orderInput(order) }, { accessToken, rawErrors: true });
     } catch (err) {
-      const e = toSKaupatError(err);
-      // Refused before it reached the order service: nothing was created.
-      if (["blocked", "session_expired", "login_in_progress", "browser_unavailable", "browser_busy"].includes(e.code)) throw e;
-      // HTTP 400: S-kaupat rejected the request itself (its API changed), so no order was made.
-      if (e.details?.httpStatus === 400) throw e;
-      // Anything else (a timeout, a lost connection, a server error) may have happened after the order was made.
-      throw new SKaupatError("order_uncertain", `createOrder did not answer clearly: ${e.message}`);
+      throw writeFailure(err, "createOrder");
     }
     throwOrderError(body, "order");
     const created = obj(body.data?.createOrder);
@@ -281,6 +296,37 @@ export class HttpCheckoutApi implements CheckoutApi {
     const body = await this.api.graphql("CancelOrder", CANCEL_MUTATION, { id: orderId }, { accessToken, orderToken, rawErrors: true });
     throwOrderError(body, "order");
     return orderState(str(obj(body.data?.cancelOrder).orderStatus));
+  }
+
+  async getEditableOrder(accessToken: string, orderId: string, orderToken: string | null): Promise<EditableOrder | null> {
+    const body = await this.api.graphql("GetOrderForEdit", EDITABLE_ORDER_QUERY, { id: orderId }, { accessToken, orderToken, rawErrors: true });
+    // Half an order must never be sent back: any error here stops the change.
+    const failed = body.errors?.length ? body.errors : null;
+    if (!body.data?.order) {
+      if (failed && !failed.some((e) => /not ?found/i.test(e.message ?? ""))) throwOrderError({ errors: failed }, "read");
+      return null;
+    }
+    if (failed) throwOrderError({ errors: failed }, "read");
+    return mapEditableOrder(obj(body.data.order));
+  }
+
+  async updateOrder(accessToken: string, order: EditableOrder, rows: EditableOrderRow[]): Promise<OrderInfo> {
+    const variables = { id: order.info.orderId, order: { ...order.carried, cartItems: rows.map(updateRow) } };
+    let body: GraphQLBody;
+    try {
+      body = await this.api.graphql("UpdateOrder", UPDATE_ORDER_MUTATION, variables, { accessToken, orderToken: order.accessToken, rawErrors: true });
+    } catch (err) {
+      throw writeFailure(err, "updateOrder");
+    }
+    const updated = obj(body.data?.updateOrder);
+    if (body.errors?.length && !updated.id) {
+      const types = body.errors.map((e) => String(e.extensions?.errorType ?? ""));
+      const closed = types.find((t) => NOT_MODIFIABLE_ERRORS.includes(t));
+      if (closed) throw new SKaupatError("order_not_modifiable", `S-kaupat no longer accepts changes (${closed}).`, { orderId: order.info.orderId });
+      throwOrderError(body, "order");
+    }
+    if (!updated.id) throw new SKaupatError("order_uncertain", "updateOrder returned no order.");
+    return mapOrder(updated);
   }
 
   async getOrderHistory(accessToken: string, limit: number): Promise<OrderHistoryEntry[]> {
@@ -341,6 +387,103 @@ export class HttpCheckoutApi implements CheckoutApi {
   }
 }
 
+/** The site's own list of errors that end an order edit. */
+const NOT_MODIFIABLE_ERRORS = ["SlotClosedError", "InvalidOrderStatusError", "OrderAlreadyCapturedError", "OrderStoreIdMismatchError"];
+
+/** A failed order write: either certainly not done, or order_uncertain. */
+function writeFailure(err: unknown, operation: string): SKaupatError {
+  const e = toSKaupatError(err);
+  // Refused before it reached the order service: nothing was written.
+  if (["blocked", "session_expired", "login_in_progress", "browser_unavailable", "browser_busy"].includes(e.code)) return e;
+  // HTTP 400: S-kaupat rejected the request itself (its API changed), so nothing was written.
+  if (e.details?.httpStatus === 400) return e;
+  // Anything else (a timeout, a lost connection, a server error) may have happened after the write.
+  return new SKaupatError("order_uncertain", `${operation} did not answer clearly: ${e.message}`);
+}
+
+function updateRow(r: EditableOrderRow): Record<string, unknown> {
+  return { ean: r.productId, itemCount: String(r.quantity), replace: r.allowSubstitutes, additionalInfo: r.note, basicQuantityUnit: r.unit };
+}
+
+function mapEditableOrder(o: Record<string, unknown>): EditableOrder {
+  const slot = obj(o.deliverySlot);
+  const c = obj(o.customer);
+  const home = str(o.deliveryMethod)?.toUpperCase() === "HOME_DELIVERY";
+  const position = obj(obj(c.geocodedAddress).position);
+  const lat = num(position.lat);
+  const lng = num(position.lng);
+  const invoiceNumber = str(c.invoiceNumber);
+  const storeId = str(o.storeId);
+  const slotId = str(o.deliverySlotId);
+  if (!storeId || !slotId || !str(o.paymentMethod)) {
+    throw new SKaupatError("unsupported", "S-kaupat did not give the order's store, time and payment method, so it can't be changed here.");
+  }
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  return {
+    info: mapOrder(o),
+    accessToken: str(o.accessToken),
+    modifiedAt: str(o.modifiedAt),
+    modifiableUntil: str(slot.modificationTimestamp),
+    storeId,
+    slotId,
+    slotClosed: slot.isClosed === true,
+    areaId: str(slot.areaId),
+    rows: arr(o.cartItems).flatMap((raw): EditableOrderRow[] => {
+      const r = obj(raw);
+      const type = str(r.productType)?.toUpperCase();
+      // Like the site: only products and packaging go back; S-kaupat adds its fees itself.
+      if (type !== "PRODUCT" && type !== "PACKAGING_PRODUCT") return [];
+      const ean = str(r.ean);
+      const quantity = num(r.itemCount);
+      // Skipping a row would remove it from the order.
+      if (!ean || quantity === null) throw new SKaupatError("unsupported", "The order has a row this server can't read, so it can't be changed here.");
+      return [
+        {
+          productId: ean,
+          name: str(r.name)?.trim() || null,
+          quantity,
+          kind: type === "PRODUCT" ? "product" : "packaging",
+          price: num(r.price),
+          allowSubstitutes: r.replace !== false,
+          unit: str(r.basicQuantityUnit),
+          note: text(r.additionalInfo),
+        },
+      ];
+    }),
+    carried: {
+      ...(str(o.cartId) ? { cartId: o.cartId } : {}),
+      storeId,
+      deliverySlotId: slotId,
+      // The order already has its time; the site sends no reservation when the time stays.
+      reservationId: null,
+      paymentMethod: o.paymentMethod,
+      discountCode: str(o.discountCode),
+      additionalInfo: text(o.additionalInfo),
+      customer: {
+        firstName: text(c.firstName),
+        lastName: text(c.lastName),
+        phone: text(c.phone),
+        email: text(c.email),
+        companyName: text(c.companyName),
+        companyIdentityCode: text(c.companyIdentityCode),
+        invoiceNumber: invoiceNumber ?? "",
+        ...(invoiceNumber ? { invoiceDetails: withoutTypename(obj(c.invoiceDetails)) } : {}),
+        // Pickup orders have no address; the site sends empty strings.
+        addressLine1: home ? (text(c.addressLine1) ?? "") : "",
+        // The site's own check refuses a home delivery whose second line is null; empty is fine.
+        ...(home ? { addressLine2: text(c.addressLine2) ?? "" } : {}),
+        postalCode: home ? (text(c.postalCode) ?? "") : "",
+        city: home ? (text(c.city) ?? "") : "",
+        addressCoordinates: home && lat !== null && lng !== null ? { latitude: lat, longitude: lng } : null,
+      },
+    },
+  };
+}
+
+function withoutTypename(o: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(o).filter(([k, v]) => k !== "__typename" && v !== null));
+}
+
 function orderInput(o: NewOrder): Record<string, unknown> {
   return {
     storeId: o.storeId,
@@ -386,7 +529,7 @@ function orderInput(o: NewOrder): Record<string, unknown> {
  * S-kaupat reports order and payment problems as GraphQL errors with extensions.errorType (seen in the
  * site's own error handling). Codes the app can act on; anything else is upstream_error.
  */
-function throwOrderError(body: GraphQLBody, stage: "slot" | "order" | "payment"): void {
+function throwOrderError(body: GraphQLBody, stage: "slot" | "order" | "payment" | "read"): void {
   const errors = body.errors ?? [];
   if (errors.length === 0) return;
   const types = errors.map((e) => String(e.extensions?.errorType ?? e.extensions?.code ?? ""));
@@ -435,7 +578,7 @@ function throwOrderError(body: GraphQLBody, stage: "slot" | "order" | "payment")
   );
   if (stage === "order" && !rejectedRequest) {
     // An unrecognised failure while creating the order may have come after the order was made.
-    throw new SKaupatError("order_uncertain", `createOrder failed: ${redactValues(errors[0]?.message ?? "unknown error").slice(0, 200)}`);
+    throw new SKaupatError("order_uncertain", `The order call failed: ${redactValues(errors[0]?.message ?? "unknown error").slice(0, 200)}`);
   }
   throw new SKaupatError("upstream_error", redactValues(errors[0]?.message ?? "S-kaupat returned an error.").slice(0, 200));
 }

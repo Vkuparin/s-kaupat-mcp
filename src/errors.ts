@@ -31,6 +31,7 @@ export type ErrorCode =
   | "unpaid_orders"
   | "payment_failed"
   | "order_not_found"
+  | "order_not_modifiable"
   | "order_uncertain"
   | "orders_disabled"
   | "upstream_error";
@@ -138,6 +139,10 @@ export const USER_MESSAGES: Record<ErrorCode, UserMessage> = {
     fi: "Tilausta ei löytynyt.",
     en: "That order could not be found.",
   },
+  order_not_modifiable: {
+    fi: "Tilausta ei voi enää muokata.",
+    en: "This order can no longer be changed.",
+  },
   order_uncertain: {
     fi: "Tilauksen onnistumista ei voitu varmistaa. Tarkista tilaukset ennen kuin yrität uudelleen.",
     en: "We could not confirm whether the order went through. Please check your orders before trying again.",
@@ -214,6 +219,7 @@ export const ERROR_ACTIONS: Record<ErrorCode, { action: ErrorAction; retryable: 
   unpaid_orders: { action: "check_orders", retryable: false },
   payment_failed: { action: "pay", retryable: true },
   order_not_found: { action: "check_orders", retryable: false },
+  order_not_modifiable: { action: "check_orders", retryable: false },
   order_uncertain: { action: "check_orders", retryable: false },
   orders_disabled: { action: "none", retryable: false },
   upstream_error: { action: "retry", retryable: true },

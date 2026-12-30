@@ -76,11 +76,13 @@ test("lists the catalogue, store, login, shopping list, delivery and checkout to
     "place_order",
     "remove_from_shopping_list",
     "review_order",
+    "review_order_changes",
     "search_products",
     "search_stores",
     "select_delivery",
     "select_store",
     "start_login",
+    "update_order",
   ]);
 });
 

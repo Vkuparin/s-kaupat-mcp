@@ -5,6 +5,8 @@ import type {
   CheckoutApi,
   CreatedOrder,
   CustomerProfile,
+  EditableOrder,
+  EditableOrderRow,
   MandatoryProduct,
   NewOrder,
   OrderHistoryEntry,
@@ -24,8 +26,9 @@ import type {
  * Nothing leaves the process. The "payment page" is a placeholder URL; confirm_payment marks it paid.
  */
 export class DemoCheckout implements CheckoutApi {
-  private readonly orders = new Map<string, { order: NewOrder; status: string; paymentStatus: string | null; number: string; token: string; createdAt: string }>();
+  private readonly orders = new Map<string, { order: NewOrder; status: string; paymentStatus: string | null; number: string; token: string; createdAt: string; modifiedAt: string }>();
   private readonly reservations = new Set<string>();
+  private edits = 0;
   private nextNumber = 100_001;
   /** Recorded calls, for tests. */
   readonly calls: string[] = [];
@@ -113,6 +116,7 @@ export class DemoCheckout implements CheckoutApi {
       number: String(this.nextNumber++),
       token: `demo-token-${randomUUID()}`,
       createdAt: new Date().toISOString(),
+      modifiedAt: "0",
     };
     this.orders.set(id, entry);
     return { ...this.info(id)!, accessToken: entry.token };
@@ -142,6 +146,53 @@ export class DemoCheckout implements CheckoutApi {
     this.calls.push("cancel");
     entry.status = "CANCELLED";
     return "cancelled";
+  }
+
+  async getEditableOrder(_token: string, orderId: string): Promise<EditableOrder | null> {
+    const entry = this.orders.get(orderId);
+    if (!entry) return null;
+    const row = { name: null, price: null, note: null };
+    return {
+      info: this.info(orderId)!,
+      accessToken: entry.token,
+      modifiedAt: entry.modifiedAt,
+      modifiableUntil: null,
+      storeId: entry.order.storeId,
+      slotId: entry.order.slotId,
+      slotClosed: false,
+      areaId: null,
+      rows: [
+        ...entry.order.items.map(
+          (i): EditableOrderRow => ({
+            ...row,
+            productId: i.productId,
+            quantity: i.quantity,
+            kind: "product",
+            allowSubstitutes: i.allowSubstitutes,
+            unit: i.unit,
+            note: i.note ?? null,
+          }),
+        ),
+        { ...row, productId: entry.order.packagingId, quantity: 1, kind: "packaging", allowSubstitutes: false, unit: null },
+      ],
+      carried: {},
+    };
+  }
+
+  async updateOrder(_token: string, order: EditableOrder, rows: EditableOrderRow[]): Promise<OrderInfo> {
+    const entry = this.orders.get(order.info.orderId);
+    if (!entry) throw new SKaupatError("order_not_found", "Demo order not found.");
+    if (entry.status === "CANCELLED") throw new SKaupatError("order_not_modifiable", "Demo order is cancelled.");
+    this.calls.push("update");
+    entry.order = {
+      ...entry.order,
+      items: rows
+        .filter((r) => r.kind === "product")
+        .map((r) => ({ productId: r.productId, quantity: r.quantity, allowSubstitutes: r.allowSubstitutes, unit: r.unit, note: r.note })),
+    };
+    entry.status = "MODIFIED";
+    entry.modifiedAt = String(++this.edits);
+    return this.info(order.info.orderId)!;
   }
 
   async getOrderHistory(_token: string, limit: number): Promise<OrderHistoryEntry[]> {

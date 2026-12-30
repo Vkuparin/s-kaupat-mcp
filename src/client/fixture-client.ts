@@ -295,6 +295,7 @@ export class FixtureSKaupatClient implements SKaupatClient, ShoppingListApi, Del
       campaignValidUntil: null,
       lowest30DayPrice: null,
       depositPrice: null,
+      quantityMultiplier: 1,
       approximatePrice: p.priceBasis === "per_weight",
       availability: "unknown",
       categorySlug: null,

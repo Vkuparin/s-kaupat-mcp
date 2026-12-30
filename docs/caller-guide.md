@@ -71,6 +71,8 @@ Prices are for the chosen store. `price` is what the user pays now; `regularPric
 
 Call `create_shopping_list` with a name and products, or `add_to_shopping_list` with a list id. Each product is `{ productId, quantity, allowSubstitutes }`; `quantity` is pieces, or kilograms for products sold by weight.
 
+Use the product's `quantityUnit` and `quantityMultiplier` for the quantity control. For example, two increments of 0.7 KG send `quantity: 1.4`. The comparison price may be per kilogram even on a product sold by the piece.
+
 The result has one entry per product. Show it as a short checklist:
 
 | `status` | Show |

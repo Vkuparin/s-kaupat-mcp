@@ -75,7 +75,7 @@ const STORE_DETAIL_FIELDS =
 
 /** Product fields shared by search, category browsing and lookups by EAN (all seen in docs/samples). */
 const PRODUCT_FIELDS =
-  "id ean name price brandName approxPrice priceUnit isAgeLimitedByAlcohol frozen packagingLabels " +
+  "id ean name price brandName approxPrice priceUnit basicQuantityUnit quantityMultiplier isAgeLimitedByAlcohol frozen packagingLabels " +
   "availability { label date } location { aisle shelf } hierarchyPath { id name slug } " +
   "pricing { currentPrice regularPrice campaignPrice campaignPriceValidUntil lowest30DayPrice comparisonPrice " +
   "comparisonUnit depositPrice isApproximatePrice } " +
@@ -252,6 +252,8 @@ const ApiProductSchema = z
     price: z.number().nullish(),
     brandName: z.string().nullish(),
     priceUnit: z.string().nullish(),
+    basicQuantityUnit: z.string().nullish(),
+    quantityMultiplier: z.number().nullish(),
     approxPrice: z.boolean().nullish(),
     isAgeLimitedByAlcohol: z.boolean().nullish(),
     frozen: z.boolean().nullish(),
@@ -901,7 +903,8 @@ function mapProduct(p: z.infer<typeof ApiProductSchema>, storeId: string, observ
     comparisonPrice: pricing?.comparisonPrice ?? null,
     comparisonUnit: pricing?.comparisonUnit ?? null,
     packSize: null,
-    quantityUnit: unit,
+    quantityUnit: p.basicQuantityUnit?.toUpperCase() ?? unit,
+    quantityMultiplier: p.quantityMultiplier ?? 1,
     // availability is null for ordinary in-stock products; what a label means is not mapped yet.
     availability: "unknown",
     category: leaf?.name ?? null,

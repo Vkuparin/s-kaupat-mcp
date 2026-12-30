@@ -48,6 +48,8 @@ All of these are built by the Release workflow in GitHub Actions.
 | `get_order` | `orderId` (optional) | The order's state, payment state, summary, `isCancelable` and, for a pickup-locker order, `lockerPin`; without an id the orders placed through this app |
 | `get_order_items` | `orderId` | The products of an earlier order (fees and packaging left out), ready for `review_order`: "order the same again" |
 | `get_orders` | `limit` | The account's orders, placed here or on the site, as `needsPayment`, `active` and `past`, each with store, method, day, time, total and `placedHere` |
+| `review_order_changes` | `orderId`, `changes[]` (`productId`, `quantity` as the new total, 0 removes, optional `allowSubstitutes`, `note`) | What a placed order would become: changed products, checks for the order's time, the old total and S-kaupat's new summary, and a `confirmationCode`. Changes nothing |
+| `update_order` | the same inputs, `confirmationCode` | Saves the changes while S-kaupat allows it (`isModifiable`), then reads the order back (`verified`). Works for orders placed on the site too |
 | `cancel_order` | `orderId` | Cancels the order while S-kaupat allows it |
 | `get_site_choice` | `includeStorageShape` | The store and pickup choice the site itself has in that window, and whether it matches `select_delivery` |
 
@@ -248,7 +250,7 @@ Every tool sends its own GraphQL query text to `api.s-kaupat.fi`; no persisted-q
 
 If S-kaupat changes its API, a rejected query comes back as `upstream_error`, and the server logs S-kaupat's explanation (which names the changed field) to stderr.
 
-The S-kaupat API is unofficial and undocumented. Use this with your own account for your own shopping; the server places an order only through `place_order`, after the app has shown `review_order`'s summary and the user said yes. `ordering: false` turns ordering off.
+The S-kaupat API is unofficial and undocumented. Use this with your own account for your own shopping; the server places an order only through `place_order` and changes one only through `update_order`, after the app has shown `review_order`'s summary and the user said yes. `ordering: false` turns ordering off.
 
 ## Host transport
 
@@ -317,7 +319,7 @@ The MCP layer depends only on the `SKaupatClient` interface, so the transports (
 
 ## Not included yet
 
-Changing an order after it is placed (the site's order editing), and offers or receipts. A card payment always goes through the payment provider's page, and a real card payment has not been tried end to end yet (see `CHANGELOG.md`).
+Changing the time, address, packaging or payment method of a placed order (its products can be changed), and offers or receipts. A card payment always goes through the payment provider's page, and a real card payment has not been tried end to end yet (see `CHANGELOG.md`).
 
 ## Licence
 

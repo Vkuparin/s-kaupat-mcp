@@ -178,6 +178,40 @@ export interface OrderHistoryEntry extends Omit<OrderInfo, "summary"> {
   total: number | null;
 }
 
+/** A product or packaging row of an order that is being changed. */
+export interface EditableOrderRow {
+  productId: string;
+  name: string | null;
+  quantity: number;
+  /** Packaging rows are sent back as they are; only product rows can be changed. */
+  kind: "product" | "packaging";
+  price: number | null;
+  allowSubstitutes: boolean;
+  /** S-kaupat's basicQuantityUnit for the row. */
+  unit: string | null;
+  note: string | null;
+}
+
+/**
+ * An order with everything S-kaupat needs back when it is changed: updateOrder replaces the whole order,
+ * so whatever is left out here would be lost. Holds contact details and the order's token: never log or show it.
+ */
+export interface EditableOrder {
+  info: OrderInfo;
+  accessToken: string | null;
+  /** Changes with every saved change, on the site too. */
+  modifiedAt: string | null;
+  /** Last moment for changes, as S-kaupat gives it. */
+  modifiableUntil: string | null;
+  storeId: string;
+  slotId: string;
+  slotClosed: boolean;
+  areaId: string | null;
+  rows: EditableOrderRow[];
+  /** OrderInput fields other than the rows, ready to send back unchanged. */
+  carried: Record<string, unknown>;
+}
+
 /** A just-created order. accessToken authorises later calls on it: keep it, never show or log it. */
 export interface CreatedOrder extends OrderInfo {
   accessToken: string | null;
@@ -202,9 +236,10 @@ export interface CheckoutApi {
   getSavedCards(accessToken: string, storeId: string): Promise<SavedCard[]>;
   getOrderSummary(
     accessToken: string | null,
-    input: { slotId: string; reservationId: string | null; items: { productId: string; price: number; quantity: number }[]; packagingId: string | null },
+    input: { slotId: string; reservationId: string | null; items: { productId: string; price: number; quantity: number }[]; packagingId: string | null; orderId?: string },
   ): Promise<OrderSummary>;
-  validateOrder(storeId: string, slotId: string, date: string, items: OrderItemInput[], areaId: string | null): Promise<OrderValidation>;
+  /** orderId: the order being changed, so its own products and time count as its own. */
+  validateOrder(storeId: string, slotId: string, date: string | null, items: OrderItemInput[], areaId: string | null, orderId?: string): Promise<OrderValidation>;
   reserveSlot(accessToken: string, slotId: string): Promise<Reservation>;
   refreshReservation(accessToken: string, reservationId: string): Promise<Reservation>;
   releaseReservation(accessToken: string, reservationId: string): Promise<void>;
@@ -215,6 +250,10 @@ export interface CheckoutApi {
   authorizePayment(accessToken: string, orderId: string): Promise<boolean>;
   getOrder(accessToken: string, orderId: string, orderToken: string | null): Promise<OrderInfo | null>;
   cancelOrder(accessToken: string, orderId: string, orderToken: string | null): Promise<OrderInfo["state"]>;
+  /** An order with all it takes to send it back changed; null when not found. */
+  getEditableOrder(accessToken: string, orderId: string, orderToken: string | null): Promise<EditableOrder | null>;
+  /** Replaces the order's rows; everything else stays as it was. */
+  updateOrder(accessToken: string, order: EditableOrder, rows: EditableOrderRow[]): Promise<OrderInfo>;
   /** The account's S-kaupat orders, newest first as S-kaupat lists them. */
   getOrderHistory(accessToken: string, limit: number): Promise<OrderHistoryEntry[]>;
   /** The products of one of the account's orders (fees and packaging left out); null when not found. */

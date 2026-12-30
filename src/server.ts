@@ -12,7 +12,8 @@ import { chainName, finnishDate, openingHoursOn, openingHoursWeek } from "./stor
 import { deliveryInstruction, isExpired, localTime } from "./delivery/format.js";
 import type { DeliveryApi, DeliverySlot, SavedDelivery } from "./delivery/types.js";
 import { prefillEntries, readSiteChoice, type SitePrefill } from "./browser/site-state.js";
-import { registerCheckoutTools } from "./checkout/tools.js";
+import { registerOrderEditTools } from "./checkout/edit-tools.js";
+import { registerCheckoutTools, type CheckoutContext } from "./checkout/tools.js";
 import type { CheckoutApi } from "./checkout/types.js";
 import { MemoryOrderStore, type OrderStore } from "./checkout/order-store.js";
 import { OrderReviews } from "./checkout/reviews.js";
@@ -75,7 +76,7 @@ export const SERVER_INSTRUCTIONS = [
   "3. Shopping lists need a login. If a call fails with error.action log_in, ask the user to log in; call start_login only when the user agrees, never on your own.",
   "4. Put products on a list with create_shopping_list or add_to_shopping_list and tell the user what each result says (added, missing with reason, warnings).",
   "5. Optionally let the user pick a pickup time: find_address (their street address) and get_delivery_options with its location (or with just the store), then get_delivery_slots (a calendar with prices), then select_delivery. check_basket then checks a list against that day. Times fill up, so always show fresh slots. Pikatoimitus (express) works the same way: an expressStores entry's areaId goes to get_delivery_slots.",
-  "6. Order in the app: get_checkout_options (payment methods, saved cards, packaging, contact details), then review_order and show its summary and total. Call place_order with review_order's confirmationCode only after the user explicitly says yes to that summary. Card payment opens the payment provider's page in this server's window; get_order then shows when it is paid. Never place again after order_uncertain: check get_orders first. get_orders lists the account's orders, also those made on the site; get_order_items gives a past order's products to order again.",
+  "6. Order in the app: get_checkout_options (payment methods, saved cards, packaging, contact details), then review_order and show its summary and total. Call place_order with review_order's confirmationCode only after the user explicitly says yes to that summary. Card payment opens the payment provider's page in this server's window; get_order then shows when it is paid. Never place again after order_uncertain: check get_orders first. get_orders lists the account's orders, also those made on the site; get_order_items gives a past order's products to order again. To change a placed order (isModifiable), call review_order_changes with only the products that change, show its changes and new total, and call update_order only after the user's explicit yes.",
   "7. Or the user finishes on the S-kaupat site: open the list, press 'Lisää kaikki ostoskoriin' (nextStep says exactly what to pick), check out. open_site opens S-kaupat in this server's own window, where the user is already logged in.",
   "log_out forgets the login on this device; call it only when the user asks (log out or switch account).",
   "Every error has code, action, retryable and userMessage {fi, en}; show userMessage to the user in their language and follow action.",
@@ -1025,7 +1026,7 @@ export function createServer(client: SKaupatClient, auth: SKaupatAuth, options: 
   );
 
   if (options.checkout) {
-    registerCheckoutTools(server, {
+    const checkoutContext: CheckoutContext = {
       client,
       auth,
       checkout: options.checkout,
@@ -1042,7 +1043,9 @@ export function createServer(client: SKaupatClient, auth: SKaupatAuth, options: 
       orderingEnabled: options.ordering ?? true,
       now,
       run,
-    });
+    };
+    registerCheckoutTools(server, checkoutContext);
+    registerOrderEditTools(server, checkoutContext);
   }
 
   return server;

@@ -141,6 +141,7 @@ The whole order can happen in the app's own screens. The only step outside it is
 7. **Order the same again.** On a past order, an "Order again" button calls `get_order_items` and passes `items` to `review_order` (or to `create_shopping_list` when the user wants to change things first). Prices and availability are checked again in the review; products the store no longer sells show up in its `problems`.
 
 Rules that keep the user safe:
+- To change a placed order, call `review_order_changes` with only the products that change (`quantity` is the new total, 0 removes), show `changes`, `previousTotal` and the new `summary`, and call `update_order` with the same inputs and `confirmationCode` after the user confirms. Collect the changes and save once.
 - Never call `place_order` without the user pressing an order button after seeing the summary.
 - After `order_uncertain` (the answer was lost, so the order may or may not exist), never place again: call `get_orders` (all the account's orders) and look for it first.
 - `unpaid_orders` means S-kaupat refuses new orders while an earlier one is unpaid; `unpaidOrders` lists them with a payment link.

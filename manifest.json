@@ -62,6 +62,8 @@
     { "name": "get_order", "description": "An order's status and payment, or the orders placed here." },
     { "name": "get_order_items", "description": "The products of an earlier order, for ordering the same again." },
     { "name": "get_orders", "description": "The account's orders, placed here or on the site: needing payment, active and past." },
+    { "name": "review_order_changes", "description": "What a placed order would become, with S-kaupat's new total." },
+    { "name": "update_order", "description": "Save the confirmed changes to a placed order." },
     { "name": "cancel_order", "description": "Cancel an order when the user asks." }
   ],
   "user_config": {

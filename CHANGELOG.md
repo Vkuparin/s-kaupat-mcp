@@ -2,6 +2,11 @@
 
 The server follows [semantic versioning](https://semver.org/) from 1.0.0. What counts as a breaking change is in [docs/embedding.md](docs/embedding.md#versions).
 
+## Unreleased
+
+- Change the products of a placed order: `review_order_changes` shows what the order would become with S-kaupat's new total, and `update_order` saves it after the user's explicit yes, then reads the order back. Also for orders placed on the site. The time, address, packaging and payment method stay as they are.
+- New error code `order_not_modifiable` (action `check_orders`): S-kaupat no longer accepts changes to the order.
+
 ## 1.3.0
 
 - New transport `host` (`SKAUPAT_TRANSPORT=host`, with `SKAUPAT_HOST_URL` and `SKAUPAT_HOST_KEY`): for an app that keeps an S-kaupat page signed in itself, for example a view in its own window. The server runs no browser. It sends its S-kaupat calls from the app's page and takes the login from that page's storage, so the user signs in once, in the app. The app answers five fixed requests on a local address (send one request from the page, read its storage, reload it, show a page, forget the session); the protocol is in [docs/host-page.md](docs/host-page.md). The server never refreshes the login itself, because S-kaupat may rotate the refresh token and that would sign the app's page out: when the access token is missing or about to expire it asks the app to reload the page and waits for the site to renew it. `start_login`, `login_status`, `log_out`, `open_site` and `get_site_choice` work on it; `open_site` shows the page in the app and does not fill in the pickup time. The default stays the `browser` transport.

@@ -309,6 +309,17 @@ The server's checkout tools (0.9.0) follow this; operation texts are in the bund
 6. Enums: `PaymentStatus` CANCELED, CAPTURE_COMPLETED, CAPTURE_FAILED, CARD_AUTHORIZATION_FAILED, CARD_AUTHORIZED, MOVED_TO_DEBT_COLLECTION, PAYMENT_LINK_CREATED, PAYMENT_LINK_EXPIRED, PENDING, UNAVAILABLE; `OrderStatus` CANCELLED, DONE, IN_PROGRESS, MODIFIED, NEW, OPEN; `MaterialType` CARDBOARD_BOX, DEPOSIT_BAG, PLASTIC_BAG, STANDARD_PACKAGING; `PaymentCardExpiryStatus` EXPIRED, EXPIRING, VALID. The site treats a card order as waiting for payment while `paymentStatus` is missing, PENDING, UNAVAILABLE or CARD_AUTHORIZATION_FAILED.
 7. `cancelOrder(id) { id orderStatus }` and `order(id)` are sent with the order's `accessToken` in `x-order-access-token`.
 
+### Changing an order as the site does it (from its JavaScript bundle, 2026-12-31) 🟡
+
+The order read, `validateCart` and `orderSummary` with `orderId` were confirmed live the same day ✅. `updateOrder` itself has not been sent live by this server yet 🟡.
+
+1. "Muokkaa" only reads: `order(id)` with `accessToken modifiedAt cartId additionalInfo discountCode deliverySlotId deliverySlot { areaId isClosed modificationTimestamp } customer { … } cartItems { … productType basicQuantityUnit }`, and stops unless `isModifiable`. The edit lives in the browser until it is saved; no mutation starts it.
+2. Save: the slot must not be closed, `validateCart(…, orderId)` must say `isOrderingPossible` (products only, no date), then `updateOrder(id: String!, order: OrderInput, deliveryPromiseToken: ID)` with the order's `accessToken` in `x-order-access-token`. `deliveryPromiseToken` belongs to the feature flag `deliveryPromise`, which was off.
+3. `OrderInput` is the whole order, as for `createOrder`: `PRODUCT` and `PACKAGING_PRODUCT` rows (fees are left out, S-kaupat adds them), the order's own `cartId`, `discountCode`, `additionalInfo`, customer and payment method, `reservationId: null` when the time stays.
+4. The site's own form check wants `addressLine2` to be a string for home delivery. An order without one comes back as `null`, which is why the site refuses to save ("Jotain meni pieleen") until the delivery place is saved again. The server sends an empty string.
+5. `orderSummary(input)` takes the `orderId` too. A card order whose payment is not `CARD_AUTHORIZED` goes to `createPayment` after saving; an authorised one needs nothing.
+6. `extensions.errorType` values that end an edit: `SlotClosedError`, `InvalidOrderStatusError`, `OrderAlreadyCapturedError`, `OrderStoreIdMismatchError`.
+
 ### Other
 
 `mainNavigation(storeId, platform: WEB, preview, userConsent)` and `pageContent(where: ContentInput!)` serve CMS content; `store.discountProduct(discountCode)`, `store.mandatoryProducts(…)`, `store.allowReplacement`, `store.pickingAutomationLevel`, `createProductWish(ean, storeId, freeText)`, `bonusWidgetToken`, `serviceSubscriptions` also exist.

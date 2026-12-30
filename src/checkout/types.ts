@@ -239,7 +239,14 @@ export interface CheckoutApi {
     input: { slotId: string; reservationId: string | null; items: { productId: string; price: number; quantity: number }[]; packagingId: string | null; orderId?: string },
   ): Promise<OrderSummary>;
   /** orderId: the order being changed, so its own products and time count as its own. */
-  validateOrder(storeId: string, slotId: string, date: string | null, items: OrderItemInput[], areaId: string | null, orderId?: string): Promise<OrderValidation>;
+  validateOrder(
+    storeId: string,
+    slotId: string,
+    date: string | null,
+    items: OrderItemInput[],
+    areaId: string | null,
+    orderId?: string,
+  ): Promise<OrderValidation>;
   reserveSlot(accessToken: string, slotId: string): Promise<Reservation>;
   refreshReservation(accessToken: string, reservationId: string): Promise<Reservation>;
   releaseReservation(accessToken: string, reservationId: string): Promise<void>;

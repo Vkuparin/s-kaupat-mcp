@@ -13,7 +13,7 @@ Two passes:
 
 Status markers used below:
 
-- ✅ **verified live** — observed in a real response on 7–8 October 2026.
+- ✅ **verified live** — observed in a real response on 7–8 October 2026, or on the date given.
 - 🟡 **schema-verified** — the server's validator accepted the field/argument name, but no value was observed or the semantics are a guess.
 - 📦 **from site bundle** — read from the website's own query text; exact names and shapes, but not executed by us.
 - ❌ **not verified** — from source reading or inference only.
@@ -309,14 +309,14 @@ The server's checkout tools (0.9.0) follow this; operation texts are in the bund
 6. Enums: `PaymentStatus` CANCELED, CAPTURE_COMPLETED, CAPTURE_FAILED, CARD_AUTHORIZATION_FAILED, CARD_AUTHORIZED, MOVED_TO_DEBT_COLLECTION, PAYMENT_LINK_CREATED, PAYMENT_LINK_EXPIRED, PENDING, UNAVAILABLE; `OrderStatus` CANCELLED, DONE, IN_PROGRESS, MODIFIED, NEW, OPEN; `MaterialType` CARDBOARD_BOX, DEPOSIT_BAG, PLASTIC_BAG, STANDARD_PACKAGING; `PaymentCardExpiryStatus` EXPIRED, EXPIRING, VALID. The site treats a card order as waiting for payment while `paymentStatus` is missing, PENDING, UNAVAILABLE or CARD_AUTHORIZATION_FAILED.
 7. `cancelOrder(id) { id orderStatus }` and `order(id)` are sent with the order's `accessToken` in `x-order-access-token`.
 
-### Changing an order as the site does it (from its JavaScript bundle, 2026-12-31)
+### Changing an order as the site does it (from its JavaScript bundle, 2026-12-31) 📦
 
-The order read, `validateCart` and `orderSummary` with `orderId` were confirmed live the same day ✅. So was `updateOrder`, on a pickup order placed on the site and paid by card: products were added and one was removed in two saves, the order read back exactly as confirmed and the payment stayed `CARD_AUTHORIZED` ✅. Not tried live yet: home delivery (point 4), changing the quantity of a product already in the order, and orders with another payment method 🟡.
+Seen live 2026-12-31 on a pickup order placed on the site and paid by card ✅: the order read, `validateCart` and `orderSummary` with `orderId`, and `updateOrder` adding products and removing one. The order read back as sent and the payment stayed `CARD_AUTHORIZED`. Home delivery, a new quantity for a product already in the order, and other payment methods have not been tried live.
 
 1. "Muokkaa" only reads: `order(id)` with `accessToken modifiedAt cartId additionalInfo discountCode deliverySlotId deliverySlot { areaId isClosed modificationTimestamp } customer { … } cartItems { … productType basicQuantityUnit }`, and stops unless `isModifiable`. The edit lives in the browser until it is saved; no mutation starts it.
 2. Save: the slot must not be closed, `validateCart(…, orderId)` must say `isOrderingPossible` (products only, no date), then `updateOrder(id: String!, order: OrderInput, deliveryPromiseToken: ID)` with the order's `accessToken` in `x-order-access-token`. `deliveryPromiseToken` belongs to the feature flag `deliveryPromise`, which was off.
 3. `OrderInput` is the whole order, as for `createOrder`: `PRODUCT` and `PACKAGING_PRODUCT` rows (fees are left out, S-kaupat adds them), the order's own `cartId`, `discountCode`, `additionalInfo`, customer and payment method, `reservationId: null` when the time stays.
-4. The site's own form check wants `addressLine2` to be a string for home delivery. An order without one comes back as `null`, which is why the site refuses to save ("Jotain meni pieleen") until the delivery place is saved again. The server sends an empty string.
+4. The site's own form check wants `addressLine2` to be a string for home delivery. The site fills it from the order, so a `null` there probably explains why it refuses to save ("Jotain meni pieleen") until the delivery place is saved again. The server sends an empty string.
 5. `orderSummary(input)` takes the `orderId` too. A card order whose payment is not `CARD_AUTHORIZED` goes to `createPayment` after saving; an authorised one needs nothing.
 6. `extensions.errorType` values that end an edit: `SlotClosedError`, `InvalidOrderStatusError`, `OrderAlreadyCapturedError`, `OrderStoreIdMismatchError`.
 

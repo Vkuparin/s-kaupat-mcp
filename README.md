@@ -250,7 +250,7 @@ Every tool sends its own GraphQL query text to `api.s-kaupat.fi`; no persisted-q
 
 If S-kaupat changes its API, a rejected query comes back as `upstream_error`, and the server logs S-kaupat's explanation (which names the changed field) to stderr.
 
-The S-kaupat API is unofficial and undocumented. Use this with your own account for your own shopping; the server places an order only through `place_order` and changes one only through `update_order`, after the app has shown `review_order`'s summary and the user said yes. `ordering: false` turns ordering off.
+The S-kaupat API is unofficial and undocumented. Use this with your own account for your own shopping; the server places an order only through `place_order` and changes one only through `update_order`, after the app has shown the summary from `review_order` or `review_order_changes` and the user said yes. `ordering: false` turns ordering off.
 
 ## Host transport
 
@@ -278,6 +278,7 @@ src/
   log.ts                 stderr logger
   checkout/              in-app checkout: review, confirmation codes, order and payment calls
     tools.ts             the checkout MCP tools (review, place, pay, confirm, orders)
+    edit-tools.ts        the tools that change a placed order (review, save)
     reviews.ts           the confirmation codes and what they bind
     order-store.ts       the orders placed through this server, with their access tokens
     http.ts              the checkout calls to S-kaupat

@@ -139,13 +139,13 @@ The whole order can happen in the app's own screens. The only step outside it is
 5. **After.** `get_order` with no `orderId` lists the orders placed through the app; with an `orderId` it gives the state (`received`, `being_picked`, `done`, `cancelled`), payment, S-kaupat's summary and `isCancelable`. `cancel_order` cancels while S-kaupat allows it; ask the user to confirm first. For an "Orders" screen use `get_orders`: all the account's S-kaupat orders, also those made on the site, in three groups like the site's order page: `needsPayment` (show first: for `awaiting_payment` and `payment_failed` orders with `placedHere: true` offer `pay_order`; for `payment_link`, or orders made elsewhere, open `paymentLinkUrl` or send the user to the site), `active` and `past`.
 6. **Collecting from a locker.** For a pickup-locker order `get_order` returns `lockerPin`, the code that opens the locker, so the user does not need the S-kaupat app or site to collect it. Show it on the order screen only; it is personal, so don't send it elsewhere or log it.
 7. **Order the same again.** On a past order, an "Order again" button calls `get_order_items` and passes `items` to `review_order` (or to `create_shopping_list` when the user wants to change things first). Prices and availability are checked again in the review; products the store no longer sells show up in its `problems`.
+8. **Change a placed order.** While `isModifiable` is true, collect the changes and call `review_order_changes` with only the products that change (`quantity` is the new total, 0 removes). Show `changes`, `previousTotal` and the new `summary`. After the user confirms, call `update_order` with the same inputs and `confirmationCode`. After `order_uncertain`, check `get_order_items` before trying again.
 
 Rules that keep the user safe:
-- To change a placed order, call `review_order_changes` with only the products that change (`quantity` is the new total, 0 removes), show `changes`, `previousTotal` and the new `summary`, and call `update_order` with the same inputs and `confirmationCode` after the user confirms. Collect the changes and save once.
-- Never call `place_order` without the user pressing an order button after seeing the summary.
+- Never call `place_order` or `update_order` without the user pressing a button for it after seeing the summary.
 - After `order_uncertain` (the answer was lost, so the order may or may not exist), never place again: call `get_orders` (all the account's orders) and look for it first.
 - `unpaid_orders` means S-kaupat refuses new orders while an earlier one is unpaid; `unpaidOrders` lists them with a payment link.
-- An app that does not want ordering at all sets `ordering: false` (or `SKAUPAT_ORDERING=false`); `place_order` then answers `orders_disabled`.
+- An app that does not want ordering at all sets `ordering: false` (or `SKAUPAT_ORDERING=false`); `place_order` and `update_order` then answer `orders_disabled`.
 - The order's own access token is kept in the server's data folder (`orders.json`, readable by the user only) and is never returned or logged.
 
 ## 6. Errors

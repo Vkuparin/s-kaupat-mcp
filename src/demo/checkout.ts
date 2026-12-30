@@ -162,7 +162,17 @@ export class DemoCheckout implements CheckoutApi {
       slotClosed: false,
       areaId: null,
       rows: [
-        ...entry.order.items.map((i): EditableOrderRow => ({ ...row, productId: i.productId, quantity: i.quantity, kind: "product", allowSubstitutes: i.allowSubstitutes, unit: i.unit, note: i.note ?? null })),
+        ...entry.order.items.map(
+          (i): EditableOrderRow => ({
+            ...row,
+            productId: i.productId,
+            quantity: i.quantity,
+            kind: "product",
+            allowSubstitutes: i.allowSubstitutes,
+            unit: i.unit,
+            note: i.note ?? null,
+          }),
+        ),
         { ...row, productId: entry.order.packagingId, quantity: 1, kind: "packaging", allowSubstitutes: false, unit: null },
       ],
       carried: {},

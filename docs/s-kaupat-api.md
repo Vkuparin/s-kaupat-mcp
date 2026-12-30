@@ -309,9 +309,9 @@ The server's checkout tools (0.9.0) follow this; operation texts are in the bund
 6. Enums: `PaymentStatus` CANCELED, CAPTURE_COMPLETED, CAPTURE_FAILED, CARD_AUTHORIZATION_FAILED, CARD_AUTHORIZED, MOVED_TO_DEBT_COLLECTION, PAYMENT_LINK_CREATED, PAYMENT_LINK_EXPIRED, PENDING, UNAVAILABLE; `OrderStatus` CANCELLED, DONE, IN_PROGRESS, MODIFIED, NEW, OPEN; `MaterialType` CARDBOARD_BOX, DEPOSIT_BAG, PLASTIC_BAG, STANDARD_PACKAGING; `PaymentCardExpiryStatus` EXPIRED, EXPIRING, VALID. The site treats a card order as waiting for payment while `paymentStatus` is missing, PENDING, UNAVAILABLE or CARD_AUTHORIZATION_FAILED.
 7. `cancelOrder(id) { id orderStatus }` and `order(id)` are sent with the order's `accessToken` in `x-order-access-token`.
 
-### Changing an order as the site does it (from its JavaScript bundle, 2026-12-31) 🟡
+### Changing an order as the site does it (from its JavaScript bundle, 2026-12-31)
 
-The order read, `validateCart` and `orderSummary` with `orderId` were confirmed live the same day ✅. `updateOrder` itself has not been sent live by this server yet 🟡.
+The order read, `validateCart` and `orderSummary` with `orderId` were confirmed live the same day ✅. So was `updateOrder`, on a pickup order placed on the site and paid by card: products were added, the order read back exactly as confirmed and the payment stayed `CARD_AUTHORIZED` ✅. Not tried live yet: home delivery (point 4), changing or removing products, and orders with another payment method 🟡.
 
 1. "Muokkaa" only reads: `order(id)` with `accessToken modifiedAt cartId additionalInfo discountCode deliverySlotId deliverySlot { areaId isClosed modificationTimestamp } customer { … } cartItems { … productType basicQuantityUnit }`, and stops unless `isModifiable`. The edit lives in the browser until it is saved; no mutation starts it.
 2. Save: the slot must not be closed, `validateCart(…, orderId)` must say `isOrderingPossible` (products only, no date), then `updateOrder(id: String!, order: OrderInput, deliveryPromiseToken: ID)` with the order's `accessToken` in `x-order-access-token`. `deliveryPromiseToken` belongs to the feature flag `deliveryPromise`, which was off.
